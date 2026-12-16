@@ -811,11 +811,16 @@ def _pt(start, end):
     return pt
 
 
-def _solve_inequality(ie, s, linear=False):
+def _solve_inequality(ie, s, linear=False, domain=None):
     """Return the inequality with s isolated on the left, if possible.
     If the relationship is non-linear, a solution involving And or Or
     may be returned. False or True are returned if the relationship
     is never True or always True, respectively.
+
+    If ``domain`` is given, the returned condition must be equivalent to
+    the input throughout that domain. For periodic inequalities this can
+    require a bounded interval. Without a domain, a single period may
+    be returned.
 
     If `linear` is True (default is False) an `s`-dependent expression
     will be isolated on the left, if possible
@@ -930,6 +935,18 @@ def _solve_inequality(ie, s, linear=False):
             try:
                 rv = reduce_rational_inequalities([[(expr, ie.rel_op)]], s)
             except PolynomialError:
+                if domain is not None and periodicity(expr, s) not in (None, S.Zero):
+                    bounded = domain is S.EmptySet or (
+                        domain.inf.is_finite and domain.sup.is_finite)
+                    solution = solve_univariate_inequality(
+                        ie, s, relational=False, domain=domain if bounded else S.Reals)
+                    if not bounded and solution not in (S.Reals, S.EmptySet):
+                        raise NotImplementedError(
+                            'Cannot represent all periods of %s on %s' % (ie, domain))
+                    rv = solution.as_relational(s)
+                    if isinstance(rv, Relational) and rv.rhs == s:
+                        rv = rv.reversed
+                    return rv
                 rv = solve_univariate_inequality(ie, s)
             # remove restrictions wrt +/-oo that may have been
             # applied when using sets to simplify the relationship
@@ -981,7 +998,7 @@ def _solve_inequality(ie, s, linear=False):
     # return conditions under which the value is valid, too.
     current_denoms = denoms(rv)
     for d in beginning_denoms - current_denoms:
-        c = _solve_inequality(Eq(d, 0), s, linear=linear)
+        c = _solve_inequality(Eq(d, 0), s, linear=linear, domain=domain)
         if isinstance(c, Eq) and c.lhs == s:
             if classify(rv, s, c.rhs) is S.true:
                 # rv is permitting this value but it shouldn't

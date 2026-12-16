@@ -361,6 +361,18 @@ def test_trig_inequalities():
     assert isolve(cos(x) > S.One, x, relational=False) == S.EmptySet
 
 
+def test_solve_inequality_periodic_domain():
+    t = Symbol('t', real=True)
+    cond = sin(t) > 0
+    assert _solve_inequality(cond, t) == ((S.Zero < t) & (t < pi))
+    assert _solve_inequality(cond, t, domain=Interval(2*pi, 4*pi)) == (
+        (2*pi < t) & (t < 3*pi))
+    for domain in (S.Reals, Interval(-oo, 0), Interval(0, oo)):
+        raises(NotImplementedError, lambda: _solve_inequality(cond, t, domain=domain))
+    assert _solve_inequality(sin(t) < 2, t, domain=S.Reals) is S.true
+    assert _solve_inequality(sin(t) > 2, t, domain=S.Reals) is S.false
+
+
 def test_periodic_inequalities_bounded_domain():
     assert isolve(cos(x) > 0, x, domain=Interval(-pi/2, pi/2)) == (
         (-pi/2 < x) & (x < pi/2))

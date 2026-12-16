@@ -2450,3 +2450,26 @@ def test_piecewise_condition_with_Ne_not_restricted_to_reals():
     assert r.subs(y, I) == -I*exp(I*z) + I
     r = integrate(Piecewise((x, Eq(y, I)), (2*x, True)), (x, 0, 1))
     assert r == Piecewise((S.Half, Eq(y, I)), (1, True))
+
+
+def test_periodic_piecewise_conditions():
+    # issues 15402, 18384, 21387, 23223, 27379
+    t = Symbol('t', real=True)
+    assert integrate(Abs(cos(t)), (t, -pi/2, pi/2)) == 2
+    assert integrate(Abs(cos(t)), (t, -pi/2, 0)) == 1
+    assert integrate(Abs(cos(t)), (t, pi/2, -pi/2)) == -2
+    assert integrate(Abs(sin(t)), (t, 0, 7*pi)) == 14
+    assert integrate(Abs(sin(t)), (t, 1, 20)) == cos(1) - cos(20) + 12
+    assert integrate(Abs(sin(t)*cos(t)), (t, pi, 2*pi)) == 1
+    assert integrate(Abs(sin(t)*cos(t)), (t, 0, 2*pi)) == 2
+    assert integrate(Abs(cos(t))*sin(t), (t, -pi, pi)) == 0
+    assert integrate(sign(sin(t)), (t, -3, 8)) == 5 - 2*pi
+    assert integrate(Max(sin(t), 0), (t, -pi, 3*pi)) == 4
+    assert integrate(Abs(cos(x)), (x, -pi/2, pi/2)) == 2
+    p = Piecewise((exp(-t), sin(t) > 0), (0, True))
+    assert integrate(p, (t, 0, oo)) == Integral(p, (t, 0, oo))
+    assert integrate(p, t) == Integral(p, t)
+    u = Symbol('u', real=True)
+    assert integrate(Abs(sin(t)), (t, u, u + 1)).has(Integral)
+    p = Piecewise((1, (u > 0) & (sin(t) > 0)), (0, True))
+    assert integrate(p, (t, 2*pi, 0)) == Piecewise((-pi, u > 0), (0, True))
