@@ -8,10 +8,11 @@ from sympy.core import sympify
 from sympy.core.exprtools import factor_terms
 from sympy.core.relational import Relational, Eq, Ne
 from sympy.core.symbol import Symbol, Dummy
-from sympy.sets.sets import Interval, FiniteSet, Union, Intersection
+from sympy.sets.sets import Interval, FiniteSet, Union, Intersection, imageset
 from sympy.core.singleton import S
 from sympy.core.function import expand_mul
 from sympy.functions.elementary.complexes import Abs
+from sympy.functions.elementary.integers import floor
 from sympy.logic import And
 from sympy.polys import Poly, PolynomialError, parallel_poly_from_expr
 from sympy.polys.polyutils import _nsort
@@ -480,8 +481,9 @@ def solve_univariate_inequality(expr, gen, relational=True, domain=S.Reals, cont
     relation.
 
     Currently, we cannot solve all the inequalities due to limitations in
-    :func:`sympy.solvers.solveset.solvify`. Also, the solution returned for trigonometric inequalities
-    are restricted in its periodic interval.
+    :func:`sympy.solvers.solveset.solvify`. Also, the solution returned for periodic inequalities
+    (e.g. trigonometric ones) is restricted to a single period, ``[0, period)``, unless
+    ``domain`` is bounded, in which case all solutions in ``domain`` are returned.
 
     See Also
     ========
@@ -507,6 +509,10 @@ def solve_univariate_inequality(expr, gen, relational=True, domain=S.Reals, cont
     >>> solve_univariate_inequality(sin(x) > 0, x, relational=False)
     Interval.open(0, pi)
 
+    >>> domain = Interval(S.Pi, 4*S.Pi)
+    >>> solve_univariate_inequality(sin(x) > 0, x, False, domain)
+    Interval.open(2*pi, 3*pi)
+
     """
     from sympy.solvers.solvers import denoms
 
@@ -517,7 +523,12 @@ def solve_univariate_inequality(expr, gen, relational=True, domain=S.Reals, cont
         setting domain=S.Reals'''))
     elif domain is not S.Reals:
         rv = solve_univariate_inequality(
-        expr, gen, relational=False, continuous=continuous).intersection(domain)
+            expr, gen, relational=False, continuous=continuous)
+        if rv not in (S.Reals, S.EmptySet) and domain.inf.is_finite and domain.sup.is_finite:
+            period = _relational_period(expr, gen)
+            if period is not None:
+                rv = _repeat_periodic_solution(rv, period, domain)
+        rv = rv.intersection(domain)
         if relational:
             rv = rv.as_relational(gen)
         return rv
@@ -744,6 +755,31 @@ def solve_univariate_inequality(expr, gen, relational=True, domain=S.Reals, cont
                     (Union(*sol_sets)), make_real, _domain).subs(gen, _gen)
 
     return rv if not relational else rv.as_relational(_gen)
+
+
+def _relational_period(rel, gen):
+    """Return the period of ``rel`` as a function of real ``gen`` or None
+    if it is not periodic (or does not depend on ``gen``)."""
+    e = rel.lhs - rel.rhs
+    if e.is_algebraic_expr(gen):
+        return None
+    x = Dummy('x', real=True)
+    return periodicity(e.xreplace({gen: x}), x) or None
+
+
+def _repeat_periodic_solution(sol, period, domain):
+    """Return the translates of ``sol``, a subset of ``[0, period)``, by
+    the multiples of ``period`` that are needed to cover the bounded
+    ``domain``."""
+    first = floor(domain.inf/period)
+    last = floor(domain.sup/period)
+    if not (first.is_Integer and last.is_Integer):
+        raise NotImplementedError(filldedent('''
+            The number of periods of length %s in %s
+            cannot be determined.''' % (period, domain)))
+    x = Dummy('x', real=True)
+    return Union(*[imageset(x, x + k*period, sol)
+        for k in range(int(first), int(last) + 1)])
 
 
 def _pt(start, end):
