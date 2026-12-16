@@ -361,6 +361,25 @@ def test_trig_inequalities():
     assert isolve(cos(x) > S.One, x, relational=False) == S.EmptySet
 
 
+def test_periodic_inequalities_bounded_domain():
+    assert isolve(sin(x) > 0, x, False, Interval(-2*pi, 4*pi)) == Union(
+        Interval.open(-2*pi, -pi), Interval.open(0, pi),
+        Interval.open(2*pi, 3*pi))
+    assert isolve(cos(x) >= 0, x, False, Interval(-pi, pi)) == \
+        Interval(-pi/2, pi/2)
+    assert isolve(sin(2*x) < 0, x, False, Interval(-1, 2)) == Union(
+        Interval.Ropen(-1, 0), Interval.Lopen(pi/2, 2))
+    assert isolve(Eq(sin(x), 0), x, False, Interval(-4, 4)) == \
+        FiniteSet(-pi, 0, pi)
+    assert isolve(sin(x) > 0, x, False, Interval(-3, -1)) == S.EmptySet
+    assert isolve(sin(x) < 2, x, False, Interval(-3, 7)) == Interval(-3, 7)
+    assert solveset(cos(x) > 0, x, Interval(-pi, pi)) == \
+        Interval.open(-pi/2, pi/2)
+    a = Symbol('a', positive=True)
+    raises(NotImplementedError, lambda: isolve(
+        sin(a*x) > 0, x, domain=Interval(0, 1)))
+
+
 def test_issue_9954():
     assert isolve(x**2 >= 0, x, relational=False) == S.Reals
     assert isolve(x**2 >= 0, x, relational=True) == S.Reals.as_relational(x)

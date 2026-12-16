@@ -1194,9 +1194,14 @@ def test__intervals():
         (1, True))._intervals(x) == (True, [(-oo, oo, 1, 1)])
     assert Piecewise((1, Ne(x, I)), (0, True))._intervals(x) == (True,
         [(-oo, oo, 1, 0)])
-    assert Piecewise((-cos(x), sin(x) >= 0), (cos(x), True)
-        )._intervals(x) == (True,
-        [(0, pi, -cos(x), 0), (-oo, oo, cos(x), 1)])
+    p = Piecewise((-cos(x), sin(x) >= 0), (cos(x), True))
+    assert p._intervals(x)[0] is False
+    ok, abei = p._intervals(x, domain=Interval(-2*pi, 2*pi))
+    assert ok is True
+    assert set(abei) == {(-2*pi, -pi, -cos(x), 0), (0, pi, -cos(x), 0),
+        (-oo, oo, cos(x), 1)}
+    assert Piecewise((1, sin(x) < 2), (0, True))._intervals(x) == (True,
+        [(-oo, oo, 1, 0)])
     # the following tests that duplicates are removed and that non-Eq
     # generated zero-width intervals are removed
     assert Piecewise((1, Abs(x**(-2)) > 1), (0, True)
