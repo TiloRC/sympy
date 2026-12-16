@@ -361,6 +361,40 @@ def test_trig_inequalities():
     assert isolve(cos(x) > S.One, x, relational=False) == S.EmptySet
 
 
+def test_periodic_inequalities_bounded_domain():
+    assert isolve(cos(x) > 0, x, domain=Interval(-pi/2, pi/2)) == (
+        (-pi/2 < x) & (x < pi/2))
+    assert isolve(sin(x) > 0, x, False, Interval(-2*pi, 4*pi)) == Union(
+        Interval.open(-2*pi, -pi), Interval.open(0, pi),
+        Interval.open(2*pi, 3*pi))
+    assert isolve(sin(2*x) < 0, x, False, Interval(-1, 2)) == Union(
+        Interval.Ropen(-1, 0), Interval.Lopen(pi/2, 2))
+    assert isolve(sin(x) >= 0, x, False, Interval(-pi, 2*pi)) == Union(
+        FiniteSet(-pi, 2*pi), Interval(0, pi))
+    assert isolve(Eq(sin(x), 0), x, False, Interval.open(-2*pi, 2*pi)) == (
+        FiniteSet(-pi, 0, pi))
+    assert isolve(sin(x) < 2, x, False, Interval(-3, 7)) == Interval(-3, 7)
+    assert isolve(sin(x) > 0, x, False, Interval(-3, -1)) is S.EmptySet
+    assert solveset(cos(x) > 0, x, Interval(-pi, pi)) == Interval.open(-pi/2, pi/2)
+    a = Symbol('a', positive=True)
+    raises(NotImplementedError, lambda: isolve(
+        sin(a*x) > 0, x, domain=Interval(0, 1)))
+
+
+def test_periodic_inequalities_disconnected_domain():
+    shift = 10**6 * pi
+    points = FiniteSet(-pi/2, pi/2, shift + pi/2)
+    assert isolve(sin(x) > 0, x, False, points) == FiniteSet(pi/2, shift + pi/2)
+    domain = Union(Interval(-pi, 0), Interval(shift, shift + pi))
+    assert isolve(sin(x) > 0, x, False, domain) == Interval.open(shift, shift + pi)
+
+
+def test_inequality_domain_without_bounds():
+    assert isolve(sin(x) > 0, x, False, S.EmptySet) is S.EmptySet
+    assert isolve(x > 0, x, False, S.Reals - S.Integers) == (
+        Interval.open(0, oo) - S.Integers)
+
+
 def test_issue_9954():
     assert isolve(x**2 >= 0, x, relational=False) == S.Reals
     assert isolve(x**2 >= 0, x, relational=True) == S.Reals.as_relational(x)

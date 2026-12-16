@@ -8,10 +8,11 @@ from sympy.core import sympify
 from sympy.core.exprtools import factor_terms
 from sympy.core.relational import Relational, Eq, Ne
 from sympy.core.symbol import Symbol, Dummy
-from sympy.sets.sets import Interval, FiniteSet, Union, Intersection
+from sympy.sets.sets import Interval, FiniteSet, Union, Intersection, imageset
 from sympy.core.singleton import S
 from sympy.core.function import expand_mul
 from sympy.functions.elementary.complexes import Abs
+from sympy.functions.elementary.integers import floor
 from sympy.logic import And
 from sympy.polys import Poly, PolynomialError, parallel_poly_from_expr
 from sympy.polys.polyutils import _nsort
@@ -480,8 +481,10 @@ def solve_univariate_inequality(expr, gen, relational=True, domain=S.Reals, cont
     relation.
 
     Currently, we cannot solve all the inequalities due to limitations in
-    :func:`sympy.solvers.solveset.solvify`. Also, the solution returned for trigonometric inequalities
-    are restricted in its periodic interval.
+    :func:`sympy.solvers.solveset.solvify`. For periodic inequalities on
+    a bounded domain, the solver returns solutions from every period
+    that intersects the domain. On an unbounded interval, the solver
+    generally returns only solutions in ``[0, period)``.
 
     See Also
     ========
@@ -507,6 +510,10 @@ def solve_univariate_inequality(expr, gen, relational=True, domain=S.Reals, cont
     >>> solve_univariate_inequality(sin(x) > 0, x, relational=False)
     Interval.open(0, pi)
 
+    >>> domain = Interval(S.Pi, 4*S.Pi)
+    >>> solve_univariate_inequality(sin(x) > 0, x, False, domain)
+    Interval.open(2*pi, 3*pi)
+
     """
     from sympy.solvers.solvers import denoms
 
@@ -515,14 +522,12 @@ def solve_univariate_inequality(expr, gen, relational=True, domain=S.Reals, cont
         Inequalities in the complex domain are
         not supported. Try the real domain by
         setting domain=S.Reals'''))
-    elif domain is not S.Reals:
-        rv = solve_univariate_inequality(
-        expr, gen, relational=False, continuous=continuous).intersection(domain)
-        if relational:
-            rv = rv.as_relational(gen)
-        return rv
-    else:
-        pass  # continue with attempt to solve in Real domain
+    if domain is S.EmptySet:
+        return S.false if relational else S.EmptySet
+
+    requested_domain = domain
+    domain = S.Reals
+    period = None
 
     # This keeps the function independent of the assumptions about `gen`.
     # `solveset` makes sure this function is called only when the domain is
@@ -576,10 +581,7 @@ def solve_univariate_inequality(expr, gen, relational=True, domain=S.Reals, cont
                 elif not expr.func(frange.sup, 0):
                     rv = S.EmptySet
 
-            inf, sup = domain.inf, domain.sup
-            if sup - inf is S.Infinity:
-                domain = Interval(0, period, False, True).intersect(_domain)
-                _domain = domain
+            domain = _domain = Interval.Ropen(0, period)
 
         if rv is None:
             n, d = e.as_numer_denom()
@@ -743,7 +745,37 @@ def solve_univariate_inequality(expr, gen, relational=True, domain=S.Reals, cont
                 rv = Intersection(
                     (Union(*sol_sets)), make_real, _domain).subs(gen, _gen)
 
+    if requested_domain is not S.Reals:
+        if period not in (None, S.Zero) and rv not in (S.EmptySet, S.Reals):
+            rv = _periodic_solution(rv, period, requested_domain)
+        else:
+            rv = rv.intersect(requested_domain)
     return rv if not relational else rv.as_relational(_gen)
+
+
+def _periodic_solution(solution, period, domain):
+    """Repeat a solution on [0, period) over a bounded domain."""
+    if isinstance(domain, Union):
+        return Union(*(_periodic_solution(solution, period, part)
+                       for part in domain.args))
+
+    def index(point):
+        k = floor(point/period)
+        if not k.is_Integer:
+            raise NotImplementedError(
+                'Cannot determine the period index of %s for period %s' % (point, period))
+        return int(k)
+
+    if isinstance(domain, FiniteSet):
+        indices = {index(point) for point in domain}
+    elif domain.inf.is_finite and domain.sup.is_finite:
+        indices = range(index(domain.inf), index(domain.sup) + 1)
+    else:
+        return solution.intersect(domain)
+
+    t = Dummy('t', real=True)
+    copies = (imageset(t, t + k*period, solution) for k in indices)
+    return Union(*copies).intersect(domain)
 
 
 def _pt(start, end):
